@@ -60,6 +60,9 @@ def _running_card(job, info):
                     ui.label(_("~{time} left", time=_minutes(info["left"]))).classes("text-lg font-semibold")
                 if info["elapsed"]:
                     ui.label(_("{time} in this step", time=_minutes(info["elapsed"]))).classes("text-xs soft-text")
+                if job.get("started"):
+                    ui.label(_("{time} in total", time=_minutes(time.time() - job["started"]))) \
+                        .classes("text-xs soft-text")
         _steps(info)
         bar = ui.linear_progress(value=(info["pct"] or 0) / 100, show_value=False, color="primary") \
             .props("rounded size=8px")
@@ -76,8 +79,9 @@ def _finished_card(job, status):
                 ui.icon("check_circle", color="positive", size="md")
                 with ui.column().classes("grow gap-0"):
                     ui.label(_("{name}: done", name=name)).classes("font-medium break-all")
-                    if job.get("project"):
-                        ui.label(job["project"]).classes("text-xs soft-text")
+                    details = [job.get("project"), job.get("took") and _("took {time}", time=_minutes(job["took"]))]
+                    if any(details):
+                        ui.label(" · ".join(filter(None, details))).classes("text-xs soft-text")
                 ui.button(_("Review speakers"), icon="record_voice_over",
                           on_click=lambda: _review(job)).props("unelevated no-caps")
             else:
@@ -184,7 +188,8 @@ def page():
             await run.io_bound(jobs.mark_seen, new_told)
         active = [job for job, status, _text in all_jobs if status == "running"]
         # Redrawn only when something changed, so nothing blinks
-        signature = ([(j["pid"], infos[j["pid"]]["text"]) for j in active],
+        signature = ([(j["pid"], infos[j["pid"]]["text"], _minutes(time.time() - j.get("started", 0)))
+                      for j in active],
                      [(j["pid"], status) for j, status, _text in finished])
         if signature == shown["signature"]:
             return

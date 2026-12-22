@@ -497,6 +497,10 @@
   "{project} tiene {n} transcripciones por revisar"
  ],
  "{time} in this step": "{time} en este paso",
+ "{time} in total": "{time} en total",
+ "About {time} for this audio.": "Unos {time} para este audio.",
+ "took {time}": "ha tardado {time}",
+ "Total time: {time}": "Tiempo total: {time}",
  "~{time} left": "quedan ~{time}",
  "Date": "Fecha",
  "Dismiss for now": "Descartar por ahora",

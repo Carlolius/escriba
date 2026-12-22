@@ -65,13 +65,16 @@ def choose_audio(project):
     folder = Path(_project_dir(project))
     todo = jobs.untranscribed(folder, limit=10)
     if todo:
+        from . import gpu
+
         options = []
+        on_gpu = local_available() and gpu.will_try()
         for wav, dur in todo:
             title = str(wav.relative_to(folder))
             if dur:
+                local = jobs.estimate(dur, gpu=on_gpu) or jobs.estimate(dur)
                 title += " · " + _("{duration} · ~{local} locally, minutes in the cloud",
-                                   duration=jobs.format_minutes(dur),
-                                   local=jobs.format_minutes(dur * jobs.PROCESS_FACTOR))
+                                   duration=jobs.format_minutes(dur), local=jobs.format_minutes(local))
             options.append(_choice(title, str(wav)))
         options.append(_choice(_("Type another path..."), OTHER_PATH))
         choice = _select(_("Audio file (not transcribed yet):"), choices=options).ask()

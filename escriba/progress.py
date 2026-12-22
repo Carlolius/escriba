@@ -38,6 +38,7 @@ def phase(name):
 class Progress:
     def __init__(self):
         self.tty = sys.stdout.isatty()
+        self.gpu_failed = False
         self._tasks = {}  # key -> rich task id | (start, last % printed)
         if self.tty:
             from rich.progress import (

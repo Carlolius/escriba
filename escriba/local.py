@@ -7,11 +7,13 @@ if anything fails there, it goes on with the CPU.
 Needs the "local" extra (faster-whisper, pyannote.audio) and, to separate
 speakers, an HF_TOKEN with pyannote's conditions accepted.
 """
+import sys
+import time
 import warnings
 
 import psutil
 
-from . import config, gpu, speakers as speakers_mod
+from . import audio as audio_util, config, gpu, speakers as speakers_mod, timings
 from .i18n import _
 from .progress import Progress, phase
 
@@ -73,6 +75,7 @@ def transcribe(audio, out, model="medium", language="auto", prompt="", diarize=F
     else:
         use_gpu = False
         whisper = _cpu_model(model)
+    _device(model, use_gpu)
 
     kwargs = dict(beam_size=BEAM_SIZE, vad_filter=True, condition_on_previous_text=False)
     if language and language != "auto":
@@ -80,6 +83,7 @@ def transcribe(audio, out, model="medium", language="auto", prompt="", diarize=F
     if prompt:
         kwargs["initial_prompt"] = prompt
 
+    start = time.monotonic()
     try:
         segments = _run_whisper(whisper, audio, kwargs, progress)
     except Exception as e:
@@ -90,10 +94,15 @@ def transcribe(audio, out, model="medium", language="auto", prompt="", diarize=F
               flush=True)
         use_gpu = False
         del whisper
-        segments = _run_whisper(_cpu_model(model), audio, kwargs, progress)
+        _device(model, use_gpu)
+        whisper = _cpu_model(model)
+        start = time.monotonic()
+        segments = _run_whisper(whisper, audio, kwargs, progress)
+    transcribing = time.monotonic() - start
 
-    turns, names = None, None
+    turns, names, identifying = None, None, None
     if diarize:
+        start = time.monotonic()
         try:
             turns = _diarize(audio, speakers, progress, use_gpu)
         except Exception as e:
@@ -104,9 +113,22 @@ def transcribe(audio, out, model="medium", language="auto", prompt="", diarize=F
         progress.close()  # stop redrawing the bars before printing the matches
         if turns:
             names = speakers_mod.safe_name_speakers(audio, out, turns, project, speakers)
+            identifying = time.monotonic() - start
 
     progress.close()
     speakers_mod.write_transcript(str(out), segments, turns, names)
+    # A GPU that failed while separating speakers would mix both speeds
+    if not progress.gpu_failed:
+        try:
+            timings.record(model, use_gpu, audio_util.duration(audio), transcribing, identifying)
+        except OSError:
+            pass   # only used for estimates
+
+
+def _device(model, use_gpu):
+    """Tells jobs.py which past timings to estimate with."""
+    if not sys.stdout.isatty():
+        print(f"[device] {timings.key(model, use_gpu)}", flush=True)
 
 
 def _diarize(audio, speakers, progress, use_gpu=False):
@@ -136,6 +158,7 @@ def _diarize(audio, speakers, progress, use_gpu=False):
         except Exception as e:
             print(_("WARNING: the GPU failed while separating speakers ({error}): starting again on the CPU",
                     error=e), flush=True)
+            progress.gpu_failed = True
             pipeline.to(torch.device("cpu"))
             diarization = pipeline(waveform, hook=progress.pyannote_hook(), **kwargs)
     else:

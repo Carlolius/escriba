@@ -1,2 +1,2 @@
 """escriba: record, transcribe and identify speakers in meetings."""
-__version__ = "0.3.1"
+__version__ = "0.4.0"

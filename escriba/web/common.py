@@ -460,9 +460,11 @@ async def transcribe_dialog(audio, project):
         elif on_gpu:
             text = _("Free and the audio never leaves the PC. It will use the GPU ({name}, experimental): much "
                      "faster than the CPU, and if it fails it goes on with the CPU.", name=gpu.describe())
+            if dur and (took := jobs.estimate(dur, model.value, gpu=True)):
+                text += " " + _("About {time} for this audio.", time=jobs.format_minutes(took))
         elif dur:
             text = _("Free and the audio never leaves the PC, but slow (~{time} for this audio).",
-                     time=jobs.format_minutes(dur * jobs.PROCESS_FACTOR))
+                     time=jobs.format_minutes(jobs.estimate(dur, model.value)))
         else:
             text = _("Free and the audio never leaves the PC, but slow.")
         if not local:
@@ -470,6 +472,7 @@ async def transcribe_dialog(audio, project):
         explanation.set_text(text)
 
     engine.on_value_change(explain)
+    model.on_value_change(explain)
     explain()
     if not await dialog:
         return False

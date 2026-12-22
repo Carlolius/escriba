@@ -1,12 +1,15 @@
 """Transcribes an audio file (locally or in the cloud) and leaves the .txt and
 the .speakers.json next to it. It's what each background job runs."""
 import os
+import sys
+import time
 from pathlib import Path
 
 import psutil
 
 from . import config, i18n
 from .i18n import _
+from .progress import mmss
 
 # The prompt goes in the language of the meeting: whisper leans towards the
 # language of its prompt.
@@ -57,6 +60,7 @@ def transcribe(audio, engine="cloud", model="medium", language="auto", diarize=T
     """engine: "cloud" (AssemblyAI) or "local" (faster-whisper + pyannote)."""
     audio = Path(audio).resolve()
     out = audio.with_suffix(".txt")
+    start = time.monotonic()
     if engine == "cloud":
         from . import cloud
         print(_("Transcribing in the cloud (AssemblyAI) → {path}", path=out), flush=True)
@@ -69,4 +73,8 @@ def transcribe(audio, engine="cloud", model="medium", language="auto", diarize=T
         local.transcribe(audio, out, model=model, language=language,
                          prompt=glossary_prompt(language) if prompt is None else prompt,
                          diarize=diarize, project=project, speakers=speakers)
+    took = time.monotonic() - start
+    print(_("Total time: {time}", time=mmss(took)), flush=True)
+    if not sys.stdout.isatty():
+        print(f"[total] {int(took)}", flush=True)  # read back by jobs.py
     return out
