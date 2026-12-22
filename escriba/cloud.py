@@ -25,7 +25,7 @@ from .i18n import _
 from .progress import Progress, mmss, phase
 
 API = "https://api.assemblyai.com/v2"
-PRICE_PER_HOUR = 0.23  # $ (universal-3-5-pro 0.21 + diarization 0.02), Oct 2026
+PRICE_PER_HOUR = 0.23  # $ (assemblyai-stt-3-7 0.21 + diarization 0.02), Dec 2026
 UPLOAD_CHUNK = 256 * 1024
 
 
@@ -139,7 +139,9 @@ def transcribe(audio, out, language="auto", diarize=False, project="", speakers=
         audio_util.compress_opus(audio, compressed, level=audio_util.UPLOAD_LEVEL)
         url = upload(session, compressed)
 
-    request = {"audio_url": url, "speech_models": ["universal-3-5-pro", "universal-2"], "punctuate": True}
+    # universal-2 covers the languages outside STT-3.7's. STT-3.7 keeps filler words unless told not to
+    request = {"audio_url": url, "speech_models": ["assemblyai-stt-3-7", "universal-2"], "punctuate": True,
+               "disfluencies": False}
     if language and language != "auto":
         request["language_code"] = language
     else:
@@ -153,7 +155,7 @@ def transcribe(audio, out, language="auto", diarize=False, project="", speakers=
 
     r = session.post(f"{API}/transcript", json=request, timeout=60)
     if r.status_code >= 400 and "keyterms_prompt" in request:
-        # Only universal-3-5-pro takes keyterms; if the language falls back to another model, no glossary
+        # universal-2 takes fewer keyterms than STT-3.7; if the language falls back to another model, no glossary
         print(_("WARNING: AssemblyAI doesn't accept the glossary ({error}); retrying without it",
                 error=r.json().get("error", r.text)))
         del request["keyterms_prompt"]
